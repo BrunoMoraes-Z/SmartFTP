@@ -270,6 +270,7 @@ impl Render for SiteEditor {
             .flex_none()
             .h_full()
             .p(px(12.))
+            .rounded_l(px(11.))
             .bg(t.surface2)
             .border_r_1()
             .border_color(t.border)

@@ -498,8 +498,15 @@ static STRINGS: &[(&str, &str, &str)] = &[
     ("Shared by all uploads.", "Compartilhado por todos os envios.", "Compartido por todas las subidas."),
     ("When the file already exists", "Quando o arquivo já existe", "Cuando el archivo ya existe"),
     ("Unlimited", "Ilimitado", "Ilimitado"),
+    ("Search this folder", "Pesquisar nesta pasta", "Buscar en esta carpeta"),
+    ("Search this folder (Ctrl+F)", "Pesquisar nesta pasta (Ctrl+F)", "Buscar en esta carpeta (Ctrl+F)"),
+    ("Search this folder (name, *.ext)", "Pesquisar nesta pasta (nome, *.ext)", "Buscar en esta carpeta (nombre, *.ext)"),
+    ("Close search (Esc)", "Fechar pesquisa (Esc)", "Cerrar búsqueda (Esc)"),
+    ("{n} of {total}", "{n} de {total}", "{n} de {total}"),
+    ("{n} of {total} items match", "{n} de {total} itens correspondem", "{n} de {total} elementos coinciden"),
+    ("Nothing in this folder matches \"{query}\"", "Nada nesta pasta corresponde a \"{query}\"", "Nada en esta carpeta coincide con \"{query}\""),
+    ("Drop here to add to the queue", "Solte aqui para adicionar à fila", "Suelta aquí para añadir a la cola"),
 ];
-
 #[cfg(test)]
 mod tests {
     use super::*;

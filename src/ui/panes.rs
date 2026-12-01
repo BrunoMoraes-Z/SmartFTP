@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use gpui::{Context, ExternalPaths, FontWeight, MouseButton, MouseDownEvent, SharedString, Window, div, prelude::*, px, relative};
+use gpui::{
+    Context, ExternalPaths, FontWeight, HighlightStyle, MouseButton, MouseDownEvent, SharedString, StyledText, Window, div, prelude::*, px,
+    relative,
+};
 
 use super::components::*;
 use super::theme::{Theme, theme};
@@ -163,6 +166,7 @@ impl Workspace {
         let compare = session.is_some();
         let Some(pane) = self.pane(side) else { return div().id("pane-none") };
         let rows: Vec<Entry> = pane.visible().into_iter().cloned().collect();
+        let rows_shown = rows.len();
         let selected = pane.selected.clone();
         let path = pane.path.clone();
         let loading = pane.loading;
@@ -170,6 +174,8 @@ impl Workspace {
         let sort = pane.sort;
         let desc = pane.sort_desc;
         let show_hidden = pane.show_hidden;
+        let filter = pane.filter.trim().to_string();
+        let total = pane.entries.iter().filter(|e| show_hidden || !e.name.starts_with('.')).count();
         let sel_entries = pane.selected_entries();
         let site_col = session.as_ref().map(|s| site_color(&self.identity(&s.site).1)).unwrap_or(t.muted);
         let site_name = session.as_ref().map(|s| s.site.name.clone()).unwrap_or_default();
@@ -273,6 +279,11 @@ impl Workspace {
                 )
             })
             .child(
+                icon_button(SharedString::from(format!("find-{tag}")), "search", cx)
+                    .tooltip(tip(tr("Search this folder (Ctrl+F)")))
+                    .on_click(cx.listener(move |this, _, window, cx| this.open_search(side, window, cx))),
+            )
+            .child(
                 icon_button(SharedString::from(format!("up-{tag}")), "arrow-up", cx)
                     .tooltip(tip(tr("Parent folder (Backspace)")))
                     .on_click(cx.listener(move |this, _, _, cx| this.go_up(side, cx))),
@@ -343,6 +354,37 @@ impl Workspace {
             .when(side == Side::Remote, |d| d.child(div().w(px(84.)).flex_none().text_color(t.faint).child(tr("Perms"))))
             .when(side == Side::Local, |d| d.child(div().w(px(24.)).flex_none()));
 
+        // ---------- search bar (Ctrl+F)
+        let search_bar = self.search.get(&side).map(|b| {
+            let shown = rows.len();
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .h(px(42.))
+                .px(px(12.))
+                .border_b_1()
+                .border_color(t.border)
+                .child(icon("search", 14., if filter.is_empty() { t.faint } else { t.ink }))
+                .child(div().flex_1().min_w_0().child(b.input.clone()))
+                .when(!filter.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.))
+                            .font_family(super::MONO_FONT)
+                            .text_color(if shown == 0 { t.err } else { t.muted })
+                            .child(trf("{n} of {total}", &[("n", &shown.to_string()), ("total", &total.to_string())])),
+                    )
+                })
+                .child(
+                    icon_button(SharedString::from(format!("find-close-{tag}")), "x", cx)
+                        .tooltip(tip(tr("Close search (Esc)")))
+                        .on_click(cx.listener(move |this, _, window, cx| this.close_search(side, Some(window), cx))),
+                )
+        });
+
         // ---------- rows
         let mut list = div().flex().flex_col().px(px(4.)).pb(px(8.));
         if let Some(err) = &error {
@@ -363,11 +405,19 @@ impl Workspace {
         }
         if rows.is_empty() && error.is_none() {
             list = list.child(div().flex().justify_center().py(px(24.)).text_size(px(12.)).text_color(t.faint).child(if loading {
-                tr("Loading…")
+                tr("Loading…").to_string()
+            } else if !filter.is_empty() && total > 0 {
+                trf("Nothing in this folder matches \"{query}\"", &[("query", &filter)])
             } else {
-                tr("This folder is empty")
+                tr("This folder is empty").to_string()
             }));
         }
+        let mark = HighlightStyle {
+            color: Some(t.ink),
+            background_color: Some(t.signal.opacity(0.22)),
+            font_weight: Some(FontWeight::SEMIBOLD),
+            ..Default::default()
+        };
         for (ix, e) in rows.into_iter().enumerate() {
             let is_sel = selected.contains(&e.name);
             let badge = if compare && !e.is_dir {
@@ -383,7 +433,10 @@ impl Workspace {
             } else {
                 None
             };
-            let name = e.name.clone();
+            // the letters that matched the search
+            let marks =
+                if filter.is_empty() { vec![] } else { super::search::find(&e.name, &filter).map(|m| m.ranges).unwrap_or_default() };
+            let name = StyledText::new(e.name.clone()).with_highlights(marks.into_iter().map(|r| (r, mark)));
             let name_click = e.name.clone();
             let name_menu = e.name.clone();
             let entry_menu = e.clone();
@@ -567,18 +620,20 @@ impl Workspace {
                 )
         } else {
             let count = self.pane(side).map(|p| p.entries.len()).unwrap_or(0);
-            footer
-                .child(div().text_size(px(12.)).text_color(t.faint).child(trf("{n} items", &[("n", &count.to_string())])))
-                .child(div().flex_1())
-                .when(session.is_some(), |d| {
-                    d.child(icon("info", 13., t.faint)).child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(t.faint)
-                            .truncate()
-                            .child(tr("Click → / ← on a row, double-click, or drag between panes")),
-                    )
-                })
+            let summary = if filter.is_empty() {
+                trf("{n} items", &[("n", &count.to_string())])
+            } else {
+                trf("{n} of {total} items match", &[("n", &rows_shown.to_string()), ("total", &total.to_string())])
+            };
+            footer.child(div().text_size(px(12.)).text_color(t.faint).child(summary)).child(div().flex_1()).when(session.is_some(), |d| {
+                d.child(icon("info", 13., t.faint)).child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(t.faint)
+                        .truncate()
+                        .child(tr("Click → / ← on a row, double-click, or drag between panes")),
+                )
+            })
         };
 
         div()
@@ -617,6 +672,7 @@ impl Workspace {
                 }
             }))
             .child(path_bar)
+            .children(search_bar)
             .child(header)
             .child(div().id(SharedString::from(format!("rows-{tag}"))).flex_1().min_h_0().overflow_y_scroll().child(list))
             .child(footer)
@@ -682,6 +738,9 @@ impl Workspace {
         let (up, down) = (running(Direction::Upload), running(Direction::Download));
         let open = self.drawer_open;
         let tab = self.drawer_tab;
+        // rows dragged from a pane (or files from Explorer) can be dropped here to queue them
+        let dragging = cx.has_active_drag();
+        let drop_color = t.signal;
 
         let tab_btn = |label: String, which: DrawerTab, cx: &mut Context<Self>| {
             let on = tab == which && open;
@@ -730,6 +789,19 @@ impl Workspace {
             .child(tab_btn(trf("Failed {n}", &[("n", &failed.len().to_string())]), DrawerTab::Failed, cx))
             .child(tab_btn(tr("Activity").into(), DrawerTab::Log, cx))
             .child(div().flex_1())
+            .when(dragging, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(drop_color)
+                        .child(icon("list-plus", 14., drop_color))
+                        .child(tr("Drop here to add to the queue")),
+                )
+            })
             .child(
                 div()
                     .text_size(px(12.))
@@ -1018,7 +1090,27 @@ impl Workspace {
             )
         };
 
-        div().flex().flex_col().flex_none().bg(t.surface).border_t_1().border_color(t.border).child(header).children(body)
+        div()
+            .id("drawer")
+            .flex()
+            .flex_col()
+            .flex_none()
+            .bg(t.surface)
+            .border_t_1()
+            .border_color(t.border)
+            .drag_over::<DraggedFiles>(move |s, _, _, _| s.bg(drop_color.opacity(0.10)).border_color(drop_color))
+            .drag_over::<ExternalPaths>(move |s, _, _, _| s.bg(drop_color.opacity(0.10)).border_color(drop_color))
+            .on_drop(cx.listener(|this, d: &DraggedFiles, _, cx| {
+                cx.stop_propagation();
+                this.enqueue(d.side, d.paths.clone(), cx);
+            }))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                cx.stop_propagation();
+                // files from Explorer are uploads
+                this.enqueue(Side::Local, crate::dragdrop::dropped_paths(paths.paths()), cx);
+            }))
+            .child(header)
+            .children(body)
     }
 }
 

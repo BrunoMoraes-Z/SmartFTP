@@ -7,6 +7,7 @@ pub mod edit;
 pub mod input;
 pub mod panes;
 pub mod rail;
+pub mod search;
 pub mod settings;
 pub mod settings_pages;
 pub mod shortcuts;

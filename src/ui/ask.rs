@@ -83,79 +83,87 @@ impl Workspace {
                         _ => {}
                     }))
                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.answer(None, cx)))
+                    // gpui clips children to a rectangle, not to the rounded corners: every
+                    // child that paints a background at an edge carries its own radius. The
+                    // accent strip is the outer box showing above the inner card.
                     .child(
                         div()
                             .id("ask-dialog")
                             .occlude()
-                            .flex()
-                            .flex_col()
                             .w(px(440.))
                             .max_w_full()
+                            .pt(px(3.))
                             .rounded(px(12.))
-                            .bg(t.surface)
-                            .border_1()
-                            .border_color(t.border)
+                            .bg(accent)
                             .shadow_2xl()
-                            .overflow_hidden()
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .child(div().h(px(3.)).w_full().bg(accent))
                             .child(
                                 div()
                                     .flex()
-                                    .gap(px(14.))
-                                    .p(px(20.))
+                                    .flex_col()
+                                    .w_full()
+                                    .rounded_t(px(10.))
+                                    .rounded_b(px(12.))
+                                    .bg(t.surface)
+                                    .border_1()
+                                    .border_color(t.border)
                                     .child(
                                         div()
                                             .flex()
-                                            .flex_none()
-                                            .items_center()
-                                            .justify_center()
-                                            .size(px(36.))
-                                            .rounded(px(9.))
-                                            .bg(accent.opacity(0.14))
-                                            .child(icon(if warning { "circle-alert" } else { "info" }, 18., accent)),
+                                            .gap(px(14.))
+                                            .p(px(20.))
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .flex_none()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .size(px(36.))
+                                                    .rounded(px(9.))
+                                                    .bg(accent.opacity(0.14))
+                                                    .child(icon(if warning { "circle-alert" } else { "info" }, 18., accent)),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .gap(px(6.))
+                                                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                                                    .when_some(detail, |d, text| {
+                                                        d.child(
+                                                            div().text_size(px(13.)).text_color(t.muted).line_height(px(19.)).child(text),
+                                                        )
+                                                    }),
+                                            ),
                                     )
                                     .child(
                                         div()
                                             .flex()
-                                            .flex_col()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .gap(px(6.))
-                                            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title))
-                                            .when_some(detail, |d, text| {
-                                                d.child(div().text_size(px(13.)).text_color(t.muted).line_height(px(19.)).child(text))
-                                            }),
+                                            .items_center()
+                                            .gap(px(8.))
+                                            .px(px(20.))
+                                            .py(px(14.))
+                                            .rounded_b(px(11.))
+                                            .bg(t.surface2)
+                                            .border_t_1()
+                                            .border_color(t.border)
+                                            .when(more > 0, |d| {
+                                                d.child(div().text_size(px(11.)).text_color(t.faint).child(format!("+{more}")))
+                                            })
+                                            .child(div().flex_1())
+                                            // main action last on the right, like the platform convention
+                                            .children(buttons.iter().enumerate().rev().map(|(i, label)| {
+                                                let kind = match (i, warning) {
+                                                    (0, true) => BtnKind::DangerSolid,
+                                                    (0, false) => BtnKind::Primary,
+                                                    _ => BtnKind::Outline,
+                                                };
+                                                button(SharedString::from(format!("ask-btn-{i}")), label.clone(), None, kind, cx)
+                                                    .on_click(cx.listener(move |this, _, _, cx| this.answer(Some(i), cx)))
+                                            })),
                                     ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .px(px(20.))
-                                    .py(px(14.))
-                                    .bg(t.surface2)
-                                    .border_t_1()
-                                    .border_color(t.border)
-                                    .when(more > 0, |d| d.child(div().text_size(px(11.)).text_color(t.faint).child(format!("+{more}"))))
-                                    .child(div().flex_1())
-                                    // main action last on the right, like the platform convention
-                                    .children(buttons.iter().enumerate().rev().map(|(i, label)| {
-                                        let kind = match (i, warning) {
-                                            (0, true) => BtnKind::Danger,
-                                            (0, false) => BtnKind::Primary,
-                                            _ => BtnKind::Outline,
-                                        };
-                                        let b = button(SharedString::from(format!("ask-btn-{i}")), label.clone(), None, kind, cx)
-                                            .on_click(cx.listener(move |this, _, _, cx| this.answer(Some(i), cx)));
-                                        if i == 0 && warning {
-                                            let err = t.err;
-                                            b.bg(err).text_color(gpui::white()).border_color(err).hover(move |s| s.bg(err.opacity(0.85)))
-                                        } else {
-                                            b
-                                        }
-                                    })),
                             ),
                     ),
             )

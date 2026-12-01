@@ -31,6 +31,8 @@ pub enum BtnKind {
     Outline,
     Ghost,
     Danger,
+    /// Filled red: the main action of a destructive confirmation.
+    DangerSolid,
 }
 
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, icon_name: Option<&str>, kind: BtnKind, cx: &App) -> Stateful<Div> {
@@ -40,6 +42,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, icon_nam
         BtnKind::Outline => (t.bg.opacity(0.0), t.ink, t.border, t.hover),
         BtnKind::Ghost => (t.bg.opacity(0.0), t.muted, t.bg.opacity(0.0), t.hover),
         BtnKind::Danger => (t.bg.opacity(0.0), t.err, t.bg.opacity(0.0), t.err.opacity(0.12)),
+        BtnKind::DangerSolid => (t.err, gpui::white(), t.err, t.err.opacity(0.85)),
     };
     let label: SharedString = label.into();
     div()

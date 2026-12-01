@@ -5,8 +5,8 @@
 use gpui::{App, KeyBinding, Keystroke, MouseButton, NavigationDirection};
 
 use super::workspace::{
-    AddToQueueSel, DeleteSelected, Dismiss, EditFile, EditPath, GoBack, GoForward, GoUp, NewFolder, OpenSelected, ProcessQueue, Refresh,
-    RenameSelected, SelectAllRows, ToggleTransfers,
+    AddToQueueSel, DeleteSelected, Dismiss, EditFile, EditPath, Find, GoBack, GoForward, GoUp, NewFolder, OpenSelected, ProcessQueue,
+    Refresh, RenameSelected, SelectAllRows, ToggleTransfers,
 };
 use crate::core::config::Config;
 use crate::i18n::tr;
@@ -27,10 +27,11 @@ pub enum Cmd {
     AddToQueue,
     ProcessQueue,
     ToggleTransfers,
+    Find,
 }
 
 impl Cmd {
-    pub const ALL: [Cmd; 14] = [
+    pub const ALL: [Cmd; 15] = [
         Cmd::Back,
         Cmd::Forward,
         Cmd::Up,
@@ -41,6 +42,7 @@ impl Cmd {
         Cmd::NewFolder,
         Cmd::Edit,
         Cmd::EditPath,
+        Cmd::Find,
         Cmd::SelectAll,
         Cmd::AddToQueue,
         Cmd::ProcessQueue,
@@ -64,6 +66,7 @@ impl Cmd {
             Cmd::AddToQueue => "add_to_queue",
             Cmd::ProcessQueue => "process_queue",
             Cmd::ToggleTransfers => "toggle_transfers",
+            Cmd::Find => "find",
         }
     }
 
@@ -83,6 +86,7 @@ impl Cmd {
             Cmd::AddToQueue => tr("Add to queue"),
             Cmd::ProcessQueue => tr("Process queue"),
             Cmd::ToggleTransfers => tr("Show / hide the transfer panel"),
+            Cmd::Find => tr("Search this folder"),
         }
     }
 
@@ -103,6 +107,7 @@ impl Cmd {
             Cmd::AddToQueue => return None,
             Cmd::ProcessQueue => primary("cmd-p", "ctrl-p"),
             Cmd::ToggleTransfers => primary("cmd-j", "ctrl-j"),
+            Cmd::Find => primary("cmd-f", "ctrl-f"),
         })
     }
 
@@ -116,7 +121,8 @@ impl Cmd {
 
     /// Commands that act on the focused file pane; the rest work anywhere in the window.
     fn pane_scoped(self) -> bool {
-        !matches!(self, Cmd::Refresh | Cmd::ProcessQueue | Cmd::ToggleTransfers)
+        // Find works anywhere: it opens on the pane used last
+        !matches!(self, Cmd::Refresh | Cmd::ProcessQueue | Cmd::ToggleTransfers | Cmd::Find)
     }
 
     fn binding(self, keys: &str) -> KeyBinding {
@@ -136,6 +142,7 @@ impl Cmd {
             Cmd::AddToQueue => KeyBinding::new(keys, AddToQueueSel, ctx),
             Cmd::ProcessQueue => KeyBinding::new(keys, ProcessQueue, ctx),
             Cmd::ToggleTransfers => KeyBinding::new(keys, ToggleTransfers, ctx),
+            Cmd::Find => KeyBinding::new(keys, Find, ctx),
         }
     }
 }

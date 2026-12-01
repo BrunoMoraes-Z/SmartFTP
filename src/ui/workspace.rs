@@ -37,7 +37,8 @@ actions!(
         EditFile,
         AddToQueueSel,
         ProcessQueue,
-        ToggleTransfers
+        ToggleTransfers,
+        Find
     ]
 );
 
@@ -76,6 +77,8 @@ pub struct Pane {
     /// Folders visited before / after the current one (Back / Forward).
     pub back: Vec<String>,
     pub forward: Vec<String>,
+    /// Find in this folder (Ctrl+F): only rows matching it are shown, best match first.
+    pub filter: String,
 }
 
 impl Pane {
@@ -92,11 +95,16 @@ impl Pane {
             show_hidden: true,
             back: vec![],
             forward: vec![],
+            filter: String::new(),
         }
     }
 
     pub fn visible(&self) -> Vec<&Entry> {
-        let mut v: Vec<&Entry> = self.entries.iter().filter(|e| self.show_hidden || !e.name.starts_with('.')).collect();
+        let shown = self.entries.iter().filter(|e| self.show_hidden || !e.name.starts_with('.'));
+        if !self.filter.trim().is_empty() {
+            return super::search::filter(shown, &self.filter);
+        }
+        let mut v: Vec<&Entry> = shown.collect();
         v.sort_by(|a, b| {
             let ord = match self.sort {
                 SortBy::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
@@ -203,6 +211,8 @@ pub struct Workspace {
     pub settings: SettingsState,
     pub rail_menu: Option<super::rail::RailMenu>,
     pub path_edit: Option<PathEdit>,
+    /// Search bars open on the panes (Ctrl+F).
+    pub search: HashMap<Side, super::search::SearchBox>,
     pub last_side: Side,
     pub update: super::updates::UpdateState,
     pub edits: Vec<super::edit::EditWatch>,
@@ -258,6 +268,7 @@ impl Workspace {
             settings,
             rail_menu: None,
             path_edit: None,
+            search: HashMap::new(),
             last_side: Side::Local,
             update: super::updates::UpdateState::Idle,
             edits: vec![],
@@ -505,6 +516,10 @@ impl Workspace {
     }
 
     fn navigate_with(&mut self, side: Side, path: String, record: bool, cx: &mut Context<Self>) {
+        // a search belongs to the folder it was typed in
+        if self.pane(side).is_some_and(|p| p.path != path) {
+            self.close_search(side, None, cx);
+        }
         if record
             && let Some(pane) = self.pane_mut(side)
             && pane.path != path
@@ -567,6 +582,9 @@ impl Workspace {
 
     pub fn activate(&mut self, id: &str, cx: &mut Context<Self>) {
         let Ok(session) = self.core.session(id) else { return };
+        if self.active.as_deref() != Some(id) {
+            self.close_search(Side::Remote, None, cx);
+        }
         self.active = Some(id.to_string());
         self.view = View::Main;
         if !self.remotes.contains_key(id) {
@@ -1026,21 +1044,44 @@ impl Workspace {
     fn act_select_all(&mut self, _: &SelectAllRows, _: &mut Window, cx: &mut Context<Self>) {
         let side = self.last_side;
         if let Some(p) = self.pane_mut(side) {
-            p.selected = p.entries.iter().map(|e| e.name.clone()).collect();
+            // only the rows on screen: not hidden dotfiles, not rows a search filters out
+            p.selected = p.visible().iter().map(|e| e.name.clone()).collect();
         }
         cx.notify();
     }
 
-    fn act_dismiss(&mut self, _: &Dismiss, _: &mut Window, cx: &mut Context<Self>) {
-        if self.menu.take().is_none()
-            && self.rail_menu.take().is_none()
-            && self.path_edit.take().is_none()
-            && self.modal.take().is_none()
-            && self.view == View::Settings
-        {
-            self.view = View::Main;
+    fn act_dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() || self.rail_menu.take().is_some() || self.path_edit.take().is_some() || self.modal.take().is_some() {
+            cx.notify();
+            return;
         }
-        cx.notify();
+        if self.view == View::Settings {
+            self.view = View::Main;
+            cx.notify();
+            return;
+        }
+        // Esc clears the selection (the pane used last first), then closes its search
+        let side = self.last_side;
+        for s in [side, side.other()] {
+            if let Some(p) = self.pane_mut(s)
+                && !p.selected.is_empty()
+            {
+                p.selected.clear();
+                p.anchor = None;
+                cx.notify();
+                return;
+            }
+        }
+        if self.search.contains_key(&side) {
+            self.close_search(side, Some(window), cx);
+        }
+    }
+
+    fn act_find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
+        if self.modal.is_some() || !self.asks.is_empty() || self.view != View::Main {
+            return;
+        }
+        self.open_search(self.last_side, window, cx);
     }
 
     fn act_back(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
@@ -1088,6 +1129,7 @@ impl Workspace {
             Cmd::AddToQueue => self.act_add_queue(&AddToQueueSel, window, cx),
             Cmd::ProcessQueue => self.act_process_queue(&ProcessQueue, window, cx),
             Cmd::ToggleTransfers => self.act_toggle_transfers(&ToggleTransfers, window, cx),
+            Cmd::Find => self.act_find(&Find, window, cx),
         }
     }
 
@@ -1475,6 +1517,17 @@ impl Render for Workspace {
         let ask = self.render_ask(window, cx);
         let notice = self.elevated_notice.then(|| self.render_elevated_notice(cx));
         let titlebar = self.render_titlebar(window, cx);
+        // A focused field that went away (path bar, search, prompt, a confirmation dialog)
+        // leaves the focus nowhere in the tree, and then no shortcut reaches the workspace:
+        // give focus back to the pane used last.
+        if window.focused(cx).is_none() || (self.asks.is_empty() && self.ask_focus.is_focused(window)) {
+            let pane = match self.last_side {
+                Side::Remote if self.pane(Side::Remote).is_some() => &self.remote_focus,
+                Side::Local if self.view == View::Main => &self.local_focus,
+                _ => &self.focus,
+            };
+            window.focus(pane);
+        }
         // The title bar must not sit inside an element that handles mouse-down (e.g. focus
         // tracking): gpui offers caption clicks to the app first, and a handled click would
         // never reach Windows' drag / minimize / maximize / close handling.
@@ -1510,6 +1563,7 @@ impl Render for Workspace {
                     .on_action(cx.listener(Self::act_add_queue))
                     .on_action(cx.listener(Self::act_process_queue))
                     .on_action(cx.listener(Self::act_toggle_transfers))
+                    .on_action(cx.listener(Self::act_find))
                     .on_any_mouse_down(cx.listener(|this, ev: &MouseDownEvent, window, cx| {
                         if this.mouse_command(ev.button, None, window, cx) {
                             cx.stop_propagation();

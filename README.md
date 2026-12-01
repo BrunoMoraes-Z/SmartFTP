@@ -88,10 +88,11 @@ Headless mode with no window: `smartftp --mcp-stdio`. It uses the same saved sit
   - the **Upload to… / Download to…** button for the current selection;
   - dragging between the panes, or onto a specific folder.
   - dragging rows out of the window into an Explorer folder or onto the desktop (Windows): local files are **moved** there, like Ctrl+X then Ctrl+V (hold Ctrl to copy instead); remote files are **downloaded** into that folder through the transfer queue.
+- **Search** (`Ctrl+F`, or the 🔍 button in the path bar): filters the open folder of the pane you used last as you type, best match first, with the matching letters highlighted. Case and accents are ignored (`acao` finds `Ação.pdf`), every word must match in any order (`claims jar`), and word starts and initials count (`bgint` finds `BedrockGen-Int.jar`). Use `*` and `?` for wildcards (`*.jar`). `Enter` selects the best match; `Esc` closes the search.
 - **Path bar**: click a breadcrumb to jump to it. Click the empty part of the bar, or press `Ctrl+L`, to type a path. Remote paths can be relative and `..` works. The local pane also has a folder picker.
 - **Compare badges** (`▲ newer`, `older`, `only here`) show how the two sides differ. Timestamps are kept on upload and download, so the badges stay meaningful.
 - **Transfers**: progress, speed, cancel and retry. The **Activity** tab shows who did what, you or an agent.
-- **Queue**: choose **Add to queue**, from the right-click menu or the selection bar, to line transfers up without starting them. The **Queue** tab lists them. **Process queue** starts them all; ▶ starts a single one and ✕ removes it.
+- **Queue**: choose **Add to queue**, from the right-click menu or the selection bar, or drop rows (or files from Explorer) on the **Transfers** panel at the bottom, to line transfers up without starting them. The **Queue** tab lists them. **Process queue** starts them all; ▶ starts a single one and ✕ removes it.
 - **View / Edit** (`F4`, or right-click a file):
   - remote files are downloaded to a temporary folder and opened in your editor;
   - whenever you save, SmartFTP asks whether to upload the file and replace the one on the server. To skip the question for a site, turn on **Upload edited files automatically** in its settings;
@@ -106,6 +107,7 @@ Default shortcuts (change them in **Settings → Shortcuts**, where each action 
 | Parent folder | `Backspace` | |
 | Open folder / transfer selection | `Enter` | |
 | Type a path | `Ctrl+L` | |
+| Search this folder | `Ctrl+F` | |
 | Refresh | `F5` | |
 | Rename | `F2` | |
 | View / Edit | `F4` | |
@@ -114,7 +116,7 @@ Default shortcuts (change them in **Settings → Shortcuts**, where each action 
 | Select all | `Ctrl+A` | |
 | Process queue | `Ctrl+P` | |
 | Show / hide transfers | `Ctrl+J` | |
-| Close dialog or menu | `Esc` | |
+| Close dialog or menu, clear the selection, then close the search | `Esc` | |
 
 ### Settings
 

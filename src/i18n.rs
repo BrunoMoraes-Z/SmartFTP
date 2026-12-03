@@ -184,6 +184,11 @@ static STRINGS: &[(&str, &str, &str)] = &[
     ("Editing {n}", "Editando {n}", "Editando {n}"),
     ("Opening {name}…", "Abrindo {name}…", "Abriendo {name}…"),
     ("Could not open the file: {error}", "Não foi possível abrir o arquivo: {error}", "No se pudo abrir el archivo: {error}"),
+    (
+        "{name} has local changes that were not uploaded; opening the local copy",
+        "{name} tem alterações locais não enviadas; abrindo a cópia local",
+        "{name} tiene cambios locales sin subir; abriendo la copia local",
+    ),
     ("\"{name}\" was changed.", "\"{name}\" foi alterado.", "\"{name}\" se modificó."),
     ("Upload it to {site} and replace {path}?", "Enviar para {site} e substituir {path}?", "¿Subirlo a {site} y reemplazar {path}?"),
     ("Upload and replace", "Enviar e substituir", "Subir y reemplazar"),

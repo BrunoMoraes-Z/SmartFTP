@@ -20,8 +20,10 @@ pub struct EditWatch {
     pub local: PathBuf,
     /// Modification time and size of the copy we last downloaded or uploaded.
     pub stamp: (Option<SystemTime>, u64),
-    /// A prompt for this file is open; don't ask twice.
+    /// A prompt for this file is open (or it is being re-downloaded); don't ask twice.
     pub asking: bool,
+    /// The local copy has saved changes that were not uploaded ("Not now").
+    pub dirty: bool,
     pub uploads: u32,
 }
 
@@ -188,12 +190,43 @@ impl Workspace {
             }
             Side::Remote => {
                 let Some(session) = self.session() else { return };
-                // already editing this file: just reopen it
-                if let Some(w) = self.edits.iter().find(|w| w.session_id == session.id && w.remote == entry.path) {
+                // already editing this file: fetch the current server copy again (it may have
+                // changed since), unless the local copy holds changes that were never uploaded
+                if let Some(w) = self.edits.iter_mut().find(|w| w.session_id == session.id && w.remote == entry.path) {
                     let local = w.local.clone();
-                    if let Err(e) = open_in_editor(&editor, &local, cx) {
-                        self.toast(format!("{e:#}"), true);
+                    let unsent = w.dirty || stamp_of(&local) != w.stamp;
+                    if w.asking || unsent {
+                        if unsent {
+                            self.toast(
+                                trf("{name} has local changes that were not uploaded; opening the local copy", &[("name", &entry.name)]),
+                                false,
+                            );
+                        }
+                        if let Err(e) = open_in_editor(&editor, &local, cx) {
+                            self.toast(format!("{e:#}"), true);
+                        }
+                        return;
                     }
+                    // keep poll_edits from taking the fresh download for a local save
+                    w.asking = true;
+                    let id = w.id;
+                    let core = self.core.clone();
+                    let remote = entry.path.clone();
+                    self.toast(trf("Opening {name}…", &[("name", &entry.name)]), false);
+                    self.run(cx, async move { core.fetch_for_edit(&session, &remote, &Origin::User).await }, move |this, r, cx| {
+                        if let Some(w) = this.edits.iter_mut().find(|w| w.id == id) {
+                            w.stamp = stamp_of(&w.local);
+                            w.asking = false;
+                        }
+                        if let Err(e) = r {
+                            this.toast(trf("Could not open the file: {error}", &[("error", &format!("{e:#}"))]), true);
+                            return;
+                        }
+                        let editor = this.core.config.lock().interface.editor.clone();
+                        if let Err(e) = open_in_editor(&editor, &local, cx) {
+                            this.toast(format!("{e:#}"), true);
+                        }
+                    });
                     return;
                 }
                 let core = self.core.clone();
@@ -218,6 +251,7 @@ impl Workspace {
                                 remote,
                                 local,
                                 asking: false,
+                                dirty: false,
                                 uploads: 0,
                             });
                         }
@@ -271,6 +305,7 @@ impl Workspace {
     fn ask_upload(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(w) = self.edits.iter_mut().find(|w| w.id == id) else { return };
         w.asking = true;
+        w.dirty = true;
         w.stamp = stamp_of(&w.local);
         let (name, site, remote) = (w.name(), w.site_name.clone(), w.remote.clone());
         window.activate_window();
@@ -306,6 +341,7 @@ impl Workspace {
             return;
         };
         w.stamp = stamp_of(&w.local);
+        w.dirty = false;
         w.uploads += 1;
         let (local, remote, name) = (w.local.clone(), w.remote.clone(), w.name());
         match self.core.upload_replace(&session, local, remote, Origin::User) {
